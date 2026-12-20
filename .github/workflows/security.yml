@@ -57,3 +57,40 @@ jobs:
           name: trivy-report
           path: trivy.json
           if-no-files-found: ignore
+
+  upload:
+    name: Upload to DefectDojo
+    if: always() && github.ref == 'refs/heads/main'
+    needs: [secrets, sast, sca]
+    runs-on: self-hosted
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: reports
+      - name: Upload reports
+        shell: powershell
+        env:
+          DD_URL: ${{ secrets.DEFECTDOJO_URL }}
+          DD_TOKEN: ${{ secrets.DEFECTDOJO_TOKEN }}
+          REPO: ${{ github.event.repository.name }}
+          SHA: ${{ github.sha }}
+        run: |
+          function Send-Report($type, $title, $file) {
+            if (-not (Test-Path $file)) { Write-Host "No report: $file"; return }
+            curl.exe -s -f -X POST "$env:DD_URL/api/v2/reimport-scan/" `
+              -H "Authorization: Token $env:DD_TOKEN" `
+              -F "scan_type=$type" `
+              -F "test_title=$title" `
+              -F "file=@$file" `
+              -F "product_name=$env:REPO" `
+              -F "engagement_name=main-pipeline" `
+              -F "auto_create_context=true" `
+              -F "commit_hash=$env:SHA" `
+              -F "branch_tag=main" `
+              -F "close_old_findings=true"
+            if ($LASTEXITCODE -ne 0) { Write-Host "Upload failed: $title"; exit 1 }
+            Write-Host "Uploaded: $title"
+          }
+          Send-Report "Semgrep JSON Report" "Semgrep" "reports/semgrep-report/semgrep.json"
+          Send-Report "Trivy Scan" "Trivy" "reports/trivy-report/trivy.json"
+          Send-Report "Gitleaks Scan" "Gitleaks" "reports/gitleaks-report/gitleaks.json"
