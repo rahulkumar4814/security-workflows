@@ -15,7 +15,14 @@ jobs:
       - name: Gitleaks
         run: |
           docker run --rm -v "$PWD:/repo" zricethezav/gitleaks:latest \
-            detect --source /repo --verbose --redact
+            detect --source /repo --redact \
+            --report-format json --report-path /repo/gitleaks.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: gitleaks-report
+          path: gitleaks.json
+          if-no-files-found: ignore
 
   sast:
     name: SAST (Semgrep)
@@ -23,7 +30,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: pip install semgrep
-      - run: semgrep scan --config p/default --error
+      - run: semgrep scan --config p/default --json --output semgrep.json --error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: semgrep-report
+          path: semgrep.json
+          if-no-files-found: ignore
 
   sca:
     name: SCA (Trivy)
@@ -34,6 +47,14 @@ jobs:
         uses: aquasecurity/trivy-action@0.28.0
         with:
           scan-type: fs
+          format: json
+          output: trivy.json
           severity: CRITICAL,HIGH
           exit-code: '1'
           ignore-unfixed: true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: trivy-report
+          path: trivy.json
+          if-no-files-found: ignore
