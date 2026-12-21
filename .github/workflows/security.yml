@@ -73,3 +73,26 @@ jobs:
           DD_URL: ${{ secrets.DEFECTDOJO_URL }}
           DD_TOKEN: ${{ secrets.DEFECTDOJO_TOKEN }}
           REPO: ${{ github.event.repository.name }}
+          SHA: ${{ github.sha }}
+        run: |
+          function Send-Report($type, $title, $file) {
+            if (-not (Test-Path $file)) { Write-Host "No report: $file"; return }
+            $resp = curl.exe -s -w "`nHTTP_STATUS:%{http_code}" -X POST "$env:DD_URL/api/v2/reimport-scan/" `
+              -H "Authorization: Token $env:DD_TOKEN" `
+              -F "scan_type=$type" `
+              -F "test_title=$title" `
+              -F "file=@$file" `
+              -F "product_name=$env:REPO" `
+              -F "product_type_name=Internal Apps" `
+              -F "engagement_name=main-pipeline" `
+              -F "auto_create_context=true" `
+              -F "commit_hash=$env:SHA" `
+              -F "branch_tag=main" `
+              -F "close_old_findings=true"
+            Write-Host $resp
+            if ($resp -notmatch "HTTP_STATUS:2") { Write-Host "Upload failed: $title"; exit 1 }
+            Write-Host "Uploaded: $title"
+          }
+          Send-Report "Semgrep JSON Report" "Semgrep" "reports/semgrep-report/semgrep.json"
+          Send-Report "Trivy Scan" "Trivy" "reports/trivy-report/trivy.json"
+          Send-Report "Gitleaks Scan" "Gitleaks" "reports/gitleaks-report/gitleaks.json"
