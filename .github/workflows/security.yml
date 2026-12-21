@@ -89,8 +89,9 @@ jobs:
               -F "commit_hash=$env:SHA" `
               -F "branch_tag=main" `
               -F "close_old_findings=true"
-            Write-Host $resp
-            if ($resp -notmatch "HTTP_STATUS:2") { Write-Host "Upload failed: $title"; exit 1 }
+            $text = ($resp | Out-String)
+            Write-Host $text
+            if ($text -notmatch "HTTP_STATUS:2\d\d") { Write-Host "Upload failed: $title"; exit 1 }
             Write-Host "Uploaded: $title"
           }
           Send-Report "Semgrep JSON Report" "Semgrep" "reports/semgrep-report/semgrep.json"
